@@ -9,7 +9,8 @@
 # usual places in your home directory (~/.npm, ~/Library/Caches/electron, ...).
 
 MYFILE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MYFILE_RUNTIME="$MYFILE_ROOT/.runtime"
+# An archived update builds from a staging folder and uses the install's runtime.
+MYFILE_RUNTIME="${MYFILE_INSTALL_ROOT:-$MYFILE_ROOT}/.runtime"
 MYFILE_APP="$MYFILE_ROOT/myFile.app"
 MYFILE_BUNDLE_ID="io.github.zhengzihao2002.myfile"
 

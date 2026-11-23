@@ -5,7 +5,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { tmpDir } = require("./helpers");
-const { updateSource } = require("../src/main/features/updater");
+const updater = require("../src/main/features/updater");
+const { updateSource } = updater;
+const archive = require("../src/main/features/update-archive");
+const { fingerprintFolder } = require("../src/main/lib/build-source");
 const run = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
 const commit = (cwd, message) => { run(cwd, "add", "."); run(cwd, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-m", message); };
 function setup() {
@@ -84,4 +87,105 @@ test("divergence recovery also refuses conflicting untracked files", async () =>
   assert.equal(run(mine, "rev-parse", "HEAD"), previous);
   assert.equal(fs.readFileSync(path.join(mine, "new.txt"), "utf8"), "personal file");
   assert.equal(fs.readFileSync(path.join(mine, "local.txt"), "utf8"), "local commit");
+});
+
+function archiveFixture(t, { corrupt = false } = {}) {
+  const repo = tmpDir("archive-upstream");
+  const install = tmpDir("archive-install");
+  const script = `set -eu
+test "$1" = --no-open
+test -f "$MYFILE_INSTALL_ROOT/.runtime/appdata/settings.json"
+test -n "$MYFILE_ARCHIVE_REVISION"
+test ! -f "$MYFILE_INSTALL_ROOT/fail-build"
+cd "$(dirname "$0")"
+mkdir -p myFile.app/Contents/MacOS
+printf '%s\\n' "$MYFILE_ARCHIVE_REVISION" > myFile.app/Contents/MacOS/myFile
+chmod +x myFile.app/Contents/MacOS/myFile`;
+  for (const [name, contents] of Object.entries({
+    "src/main.js": "new source", "assets/icon.png": "icon", "scripts/build-app.mjs": "build",
+    "scripts/env.sh": "env", "install.sh": script, "package.json": "{}", "package-lock.json": "{}",
+  })) {
+    const file = path.join(repo, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, contents);
+  }
+  run(repo, "init", "-b", "main");
+  commit(repo, "Test release");
+  const sha = run(repo, "rev-parse", "HEAD");
+  const tree = run(repo, "rev-parse", "HEAD^{tree}");
+  const entries = run(repo, "ls-tree", "-r", "HEAD").split("\n").map(line => {
+    const [meta, name] = line.split("\t");
+    const [, type, sha] = meta.split(" ");
+    return { type, path: name, sha };
+  });
+  const tarball = execFileSync("git", ["archive", "--format=tar.gz", "--prefix=myFile-release/", "HEAD"], { cwd: repo });
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    urls.push(url);
+    if (url === "https://api.github.com/repos/zhengzihao2002/myFile/commits/main") return Response.json({ sha, commit: { tree: { sha: tree }, message: "Test release\n\nNotes" } });
+    if (url === `https://api.github.com/repos/zhengzihao2002/myFile/git/trees/${tree}?recursive=1`) return Response.json({ tree: entries, truncated: false });
+    if (url === `https://codeload.github.com/zhengzihao2002/myFile/tar.gz/${sha}`) return new Response(corrupt ? "unusable archive" : tarball);
+    throw new Error(`Unexpected URL: ${url}`);
+  });
+  fs.mkdirSync(path.join(install, ".runtime", "appdata"), { recursive: true });
+  fs.writeFileSync(path.join(install, ".runtime", "appdata", "settings.json"), "keep settings");
+  fs.mkdirSync(path.join(install, "myFile.app"));
+  fs.writeFileSync(path.join(install, "myFile.app", "old-build"), "old app");
+  fs.writeFileSync(path.join(install, "install.sh"), "personally edited source");
+  return { repo, install, sha, urls, ctx: { runtime: { projectRoot: install }, updater: { build: {} } }, task: { progress() {} } };
+}
+
+test("archive checks recognize the installed source in ZIP builds and checkouts without Git", async t => {
+  const { repo, install, sha, ctx, task, urls } = archiveFixture(t);
+  const offered = await updater.check(ctx, {}, task);
+  assert.equal(offered.behind, 1);
+  assert.equal(offered.archiveRevision, sha);
+  assert.deepEqual(offered.commits, ["Test release"]);
+  ctx.updater.build = { sourceFingerprint: fingerprintFolder(repo) };
+  assert.equal((await updater.check(ctx, {}, task)).behind, 0);
+
+  // A checkout with only Apple's developer-tools dispatcher takes the same
+  // archive route. Simulate a Mac with no installed Git binaries.
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+  t.after(() => Object.defineProperty(process, "platform", platform));
+  t.mock.method(fs, "realpathSync", () => { throw new Error("Not installed"); });
+  fs.mkdirSync(path.join(install, ".git"));
+  assert.equal((await updater.check(ctx, {}, task)).behind, 0);
+  ctx.updater.build = { archiveRevision: sha };
+  urls.length = 0;
+  assert.equal((await updater.check(ctx, {}, task)).behind, 0);
+  assert.equal(urls.length, 1, "an already updated app only checks main's revision");
+});
+
+test("archive updates replace the built app and preserve the source and app data", async t => {
+  const { install, sha, task } = archiveFixture(t);
+  const update = await archive.prepare(install, sha, task);
+  const finish = path.resolve(__dirname, "../src/main/features/finish-update.sh");
+  const finishArgs = [finish, install, "0", update.source, sha];
+  // A negative PID would refer to a process group. Use an exited child PID.
+  const exited = Number(execFileSync("/bin/bash", ["-c", "printf '%s' \"$$\""], { encoding: "utf8" }));
+  finishArgs[2] = String(exited);
+  const runFinish = args => execFileSync("/bin/bash", ["-c", 'open() { return 0; }; osascript() { return 0; }; export -f open osascript; exec /bin/bash "$@"', "finish", ...args], { stdio: "pipe", timeout: 10000 });
+  fs.writeFileSync(path.join(install, "fail-build"), "simulate failure");
+  assert.throws(() => runFinish(finishArgs), err => err.status === 1);
+  assert.equal(fs.readFileSync(path.join(install, "myFile.app", "old-build"), "utf8"), "old app");
+  fs.unlinkSync(path.join(install, "fail-build"));
+  const retry = await archive.prepare(install, sha, task);
+  finishArgs[3] = retry.source;
+  runFinish(finishArgs);
+  assert.equal(fs.readFileSync(path.join(install, "myFile.app", "Contents", "MacOS", "myFile"), "utf8"), `${sha}\n`);
+  assert.equal(fs.readFileSync(path.join(install, ".runtime", "appdata", "settings.json"), "utf8"), "keep settings");
+  assert.equal(fs.readFileSync(path.join(install, "install.sh"), "utf8"), "personally edited source");
+  assert.equal(fs.existsSync(retry.stage), false);
+});
+
+test("archive updater rejects changed revisions and invalid downloads before quitting", async t => {
+  const { install, sha, task, ctx, urls } = archiveFixture(t, { corrupt: true });
+  ctx.updater.quitSoon = () => assert.fail("a rejected download must never quit the app");
+  await assert.rejects(updater.apply(ctx, { archiveRevision: "0".repeat(40) }, task), /changed on GitHub/);
+  assert.equal(urls.length, 1);
+  await assert.rejects(updater.apply(ctx, { archiveRevision: sha }, task), /couldn't be downloaded/);
+  assert.equal(fs.readFileSync(path.join(install, "myFile.app", "old-build"), "utf8"), "old app");
+  assert.deepEqual(fs.readdirSync(path.join(install, ".runtime")), ["appdata"]);
 });

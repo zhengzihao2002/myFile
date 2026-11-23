@@ -56,6 +56,7 @@ case "$ARCH" in
   *) die "Unsupported processor: $ARCH" ;;
 esac
 note "macOS $MACOS_VERSION on $ARCH"
+export MYFILE_NODE_MODULES="$MYFILE_ROOT/node_modules"
 
 case "$MYFILE_ROOT" in
   *$'\n'*) die "The folder path contains a line break. Move the folder somewhere simpler and try again." ;;
@@ -145,6 +146,15 @@ install_packages() {
   local stamp="$MYFILE_ROOT/node_modules/.myfile-installed"
   local want
   want="$(sha256_of "$MYFILE_ROOT/package-lock.json")-$NODE_ARCH"
+  if [ -n "${MYFILE_INSTALL_ROOT:-}" ]; then
+    local existing="$MYFILE_INSTALL_ROOT/node_modules"
+    if [ -f "$existing/.myfile-installed" ] && [ "$(cat "$existing/.myfile-installed")" = "$want" ] \
+       && [ -d "$existing/electron/dist/Electron.app" ]; then
+      export MYFILE_NODE_MODULES="$existing"
+      ok "reusing the installed packages"
+      return
+    fi
+  fi
   if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ] \
      && [ -d "$MYFILE_ROOT/node_modules/electron/dist/Electron.app" ]; then
     ok "already installed in node_modules"

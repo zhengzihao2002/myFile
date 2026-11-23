@@ -28,7 +28,7 @@ test("launch checks for updates silently and only updates after the user's choic
   const url = `http://127.0.0.1:${app.server.address().port}`;
   const errors = [];
 
-  async function launch(t, { behind = 0, offline = false, gate = null } = {}) {
+  async function launch(t, { behind = 0, offline = false, gate = null, archiveRevision } = {}) {
     const page = await browser.newPage();
     page.setDefaultTimeout(10000);
     page.on("pageerror", err => errors.push(err.message));
@@ -46,9 +46,10 @@ test("launch checks for updates silently and only updates after the user's choic
       if (task.name === "update.check") {
         calls.checks++;
         if (gate) await gate;
-        await route.fulfill({ json: offline ? { ok: false, error: "Offline for test" } : { ok: true, result: { behind, canRestart: true, current: "current version", commits: ["A newer version"], dirty: [], ahead: 0 } } });
+        await route.fulfill({ json: offline ? { ok: false, error: "Offline for test" } : { ok: true, result: { behind, canRestart: true, current: "current version", commits: ["A newer version"], dirty: [], ahead: 0, archiveRevision } } });
       } else if (task.name === "update.apply") {
         calls.applies++;
+        calls.update = task.payload;
         await route.fulfill({ json: { ok: true, result: {} } });
       } else await route.continue();
     });
@@ -87,11 +88,13 @@ test("launch checks for updates silently and only updates after the user's choic
     assert.equal(await page.locator(".header h1").isVisible(), true);
   });
 
-  await t.test("accepting the prompt runs the existing update workflow once", async t => {
-    const { page, calls } = await launch(t, { behind: 2 });
+  await t.test("accepting an archive update requests the offered revision once", async t => {
+    const archiveRevision = "a".repeat(40);
+    const { page, calls } = await launch(t, { behind: 1, archiveRevision });
     await page.getByRole("dialog").getByRole("button", { name: "Update and restart", exact: true }).click();
     await page.getByText("Rebuilding myFile…", { exact: true }).waitFor();
     assert.equal(calls.applies, 1);
+    assert.deepEqual(calls.update, { archiveRevision });
   });
 
   await t.test("offline launch checks stay silent while manual checks still explain errors", async t => {

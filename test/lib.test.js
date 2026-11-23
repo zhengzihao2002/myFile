@@ -92,6 +92,7 @@ test("build-app renames Electron.app and its helpers to myFile", () => {
   assert.equal(pkg.productName, "myFile");
   assert.equal(pkg.main, "src/main/main.js");
   assert.match(pkg.myfile.exiftool, /^\d+\.\d+/);
+  assert.match(pkg.myfile.sourceFingerprint, /^[0-9a-f]{64}$/);
 });
 
 test("throttle never delivers an empty update after a newer one was already sent", async () => {
@@ -162,5 +163,5 @@ test("update check counts the commits a checkout is behind GitHub", async () => 
   const res = await updater.check(ctx);
   assert.equal(res.behind, 1);
   assert.deepEqual(res.commits, ["second change"]);
-  await assert.rejects(updater.check({ runtime: { projectRoot: base } }), /can't update itself/);
+  await assert.rejects(updater.check({ runtime: { projectRoot: null } }), /can't update itself/);
 });

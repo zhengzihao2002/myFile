@@ -94,7 +94,7 @@ Why build on your Mac instead of downloading a ready-made app? macOS blocks apps
 
 The first time myFile opens a file on your Desktop, in Documents or Downloads, or on an external drive, macOS asks for permission. That's normal.
 
-**Updating**: download the new version and run `bash install.sh` in it (or `git pull` and run it again). `bash install.sh --rebuild` only rebuilds the app from the current source.
+**Updating:** use **Check for updates** in myFile. If your older copy asks for Apple Command Line Tools, quit it, download the latest ZIP, and copy `.runtime/appdata` into the extracted folder before running `bash install.sh` there. This keeps your settings and history. Future updates work inside the app. `bash install.sh --rebuild` rebuilds from the local source folder.
 
 ## Nothing left behind
 
@@ -151,7 +151,7 @@ bash scripts/dev.sh --test  # run the test suite
 
 **One file at a time:** EXIF › Modify › *Use each file's own date* uses one shared detailed editor for a single file, loose files and folders. A single loose file stays open after Save with its Undo button; a multi-file or folder session adds navigation, Save & next, Skip and Undo all. Folder review is included here; there is no separate Batch Modify screen.
 
-**Updating:** On launch, myFile checks GitHub in the background and prompts only when an update is available. Choose **Update and restart** or **Not now**; current versions and offline checks stay silent. You can also check manually in Settings › About › *Check for updates* or the myFile menu › *Check for Updates…*. On your OK, myFile syncs `main`, closes, rebuilds itself with `install.sh` and reopens. If GitHub's history was rewritten, your previous commits are kept on a `myfile-before-update-…` backup branch before adopting the official version. Uncommitted source edits must be committed or stashed first. Settings and history stay in `.runtime/`. If a rebuild fails, a message points to `.runtime/update.log`.
+**Updating:** myFile checks GitHub in the background on launch and prompts only when an update is available. You can also check manually in Settings › About › *Check for updates*. If you installed from a ZIP or your Mac has no working Git, **Update and restart** downloads an official GitHub archive and builds it in a temporary folder. The new app replaces the previous one at the same path after a successful build. Git checkouts with working Git can still sync `main`, preserve divergent commits on a backup branch, and require uncommitted edits to be committed or stashed. Settings and history stay in `.runtime/`. If a rebuild fails, a message points to `.runtime/update.log`.
 
 **Recovering an older updater after “Diverging branches can't be fast-forwarded”:** quit myFile, open Terminal in its repository folder and run the following. This preserves your current commits on a backup branch, refuses uncommitted source edits, and rebuilds the app with the repaired updater. If any command fails, stop and resolve that error before continuing.
 

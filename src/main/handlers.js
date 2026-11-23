@@ -190,7 +190,7 @@ function createHandlers(ctx) {
       return [];
     },
 
-    "update.check": async () => updater.check(ctx),
+    "update.check": wrap(updater.check),
     "update.apply": wrap(updater.apply),
 
     "data.usage": async () => ({ dataDir: ctx.runtime.dataDir, bytes: dirSize(ctx.runtime.dataDir) }),

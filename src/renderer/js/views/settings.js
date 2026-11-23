@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  // Check GitHub for a newer myFile, safely sync main and rebuild the app.
+  // Check GitHub for a newer myFile and rebuild the app after confirmation.
   let updateCheck = null;
   let automaticCheck = false;
   MF.checkForUpdates = function checkForUpdates(options = {}) {
@@ -41,7 +41,8 @@
     });
     if (!ok) return;
     try {
-      await MF.busy("Updating myFile…", "update.apply", {}, (p) => ({ label: p.label }));
+      const update = res.archiveRevision ? { archiveRevision: res.archiveRevision } : {};
+      await MF.busy("Updating myFile…", "update.apply", update, (p) => ({ label: p.label }));
       MF.toast("Rebuilding myFile…", { kind: "info", detail: "The app closes now and opens again when it is ready.", timeout: 20000 });
     } catch (err) {
       if (!err.cancelled) MF.fail(err);

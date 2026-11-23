@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import buildSource from "../src/main/lib/build-source.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP_NAME = "myFile";
@@ -24,9 +25,10 @@ const outDir = argValue("--out") ? path.resolve(argValue("--out")) : ROOT;
 const skipSign = args.includes("--skip-sign");
 const isMac = process.platform === "darwin";
 
-const electronApp = process.env.MYFILE_ELECTRON_APP || path.join(ROOT, "node_modules", "electron", "dist", "Electron.app");
-const exiftoolDir = path.join(ROOT, "node_modules", "exiftool-vendored.pl", "bin");
-const privatePerl = path.join(ROOT, ".runtime", "perl");
+const nodeModules = process.env.MYFILE_NODE_MODULES || path.join(ROOT, "node_modules");
+const electronApp = process.env.MYFILE_ELECTRON_APP || path.join(nodeModules, "electron", "dist", "Electron.app");
+const exiftoolDir = path.join(nodeModules, "exiftool-vendored.pl", "bin");
+const privatePerl = path.join(process.env.MYFILE_INSTALL_ROOT || ROOT, ".runtime", "perl");
 const appPath = path.join(outDir, `${APP_NAME}.app`);
 const contents = path.join(appPath, "Contents");
 const resources = path.join(contents, "Resources");
@@ -178,8 +180,10 @@ function build() {
         main: pkg.main,
         myfile: {
           builtAt: new Date().toISOString(),
-          electron: readJson(path.join(ROOT, "node_modules", "electron", "package.json"))?.version ?? null,
+          electron: readJson(path.join(nodeModules, "electron", "package.json"))?.version ?? null,
           exiftool: exiftoolVersion,
+          sourceFingerprint: buildSource.fingerprintFolder(ROOT),
+          archiveRevision: buildSource.isCommit(process.env.MYFILE_ARCHIVE_REVISION) ? process.env.MYFILE_ARCHIVE_REVISION : null,
         },
       },
       null,

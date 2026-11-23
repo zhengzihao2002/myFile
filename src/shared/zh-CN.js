@@ -224,6 +224,8 @@
     "The checked files changed or cannot be revalidated ({0}). Run the check again.": "已检查的文件发生变化或无法复查（{0}），请重新检查。",
     "Couldn't reach GitHub: {0}": "无法连接 GitHub：{0}",
     "The update couldn't be downloaded: {0}": "无法下载更新：{0}",
+    "Check for updates again before installing.": "请重新检查更新后再安装。",
+    "The update changed on GitHub. Check for updates again.": "GitHub 上的更新已更改，请重新检查更新。",
     "Updating only works in the installed myFile app.": "仅安装后的 myFile 应用支持更新。",
     Overview: "概览",
     "Welcome to myFile": "欢迎使用 myFile",
