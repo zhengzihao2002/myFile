@@ -52,10 +52,11 @@
           result +
           text.slice(text.indexOf(trimmed) + trimmed.length);
   }
-  function clock(text, format, language = "en") {
+  function clock(text, format, language = "en", { timeOnly = false } = {}) {
     if (typeof text !== "string" || format !== "12") return text;
     // Only displayed timestamps or standalone clock values. UTC offsets and
     // durations (e.g. 1:20) must never be interpreted as a time of day.
+    // A marked time-only element can omit the date and stored zone.
     return text.replace(
       /(^|\b\d{4}[-:]\d{2}[-:]\d{2}[ T])(?:(上午|下午)\s+)?(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(?:\s+([AP]M))?/g,
       (all, prefix, chinesePeriod, hour, minute, second, fraction, ampm, index, original) => {
@@ -69,7 +70,7 @@
         )
           return all;
         if (
-          !prefix &&
+          !prefix && !timeOnly &&
           !/^\s*(?:UTC[+-]|[+-]\d{2}:\d{2}|Z\b)/.test(
             original.slice(index + all.length),
           )
@@ -82,9 +83,9 @@
       },
     );
   }
-  function present(text, settings, raw = false) {
+  function present(text, settings, raw = false, clockOptions) {
     const s = normalize(settings);
-    return clock(raw ? text : translate(text, s.language), s.timeFormat, s.language);
+    return clock(raw ? text : translate(text, s.language), s.timeFormat, s.language, clockOptions);
   }
   function observe(doc, getSettings) {
     const records = new WeakMap(),
@@ -103,6 +104,7 @@
         source,
         getSettings(),
         Boolean(parent.closest(raw)),
+        { timeOnly: Boolean(parent.closest("[data-time-of-day]")) },
       );
       records.set(node, { source, rendered });
       // Options without explicit values otherwise change their submission value

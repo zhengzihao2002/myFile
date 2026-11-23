@@ -72,4 +72,7 @@ test("Chinese 12-hour dates use 上午/下午 without changing offsets, precisio
   assert.equal(P.translate("12 h apart", "zh-CN"), "相差 12 小时");
   assert.equal(P.translate("Still 2 h 30 min apart", "zh-CN"), "仍相差 2 小时 30 分钟");
   assert.equal(P.translate("Add more", "zh-CN"), "添加更多");
+  assert.equal(P.present("16:18:09.348", settings, true, { timeOnly: true }), "下午 04:18:09.348");
+  assert.equal(P.present("04:18:09.123456", settings, true, { timeOnly: true }), "上午 04:18:09.123456");
+  assert.equal(P.present("16:18:09.348", settings, true), "16:18:09.348", "unmarked durations retain their original formatting");
 });

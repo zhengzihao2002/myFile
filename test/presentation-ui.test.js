@@ -310,7 +310,7 @@ test(
     await page.getByText("App language", { exact: true }).waitFor();
     await page.evaluate(photo => MF.go("exif-show", { paths: [photo] }), photo);
     await page.getByRole("button", { name: "Use for file dates", exact: true }).waitFor();
-    assert.equal(await page.locator(".big-date .when").innerText(), "2015-12-29 02:28:42 PM UTC-05:00");
+    assert.equal(await page.locator(".big-date .when").innerText(), "2015-12-29\n02:28:42 PM UTC-05:00");
     await page.evaluate(() => MF.go("settings"));
     await page.getByRole("radio", { name: "24-hour", exact: true }).click();
     await page.waitForFunction(
@@ -325,9 +325,72 @@ test(
       .waitFor();
     assert.equal(
       await page.locator(".big-date .when").innerText(),
-      "2015-12-29 14:28:42 UTC-05:00",
+      "2015-12-29\n14:28:42 UTC-05:00",
     );
     assert.equal(hash(), originalHash);
     assert.deepEqual(errors, []);
   },
 );
+
+test("EXIF Show keeps the day period, precise clock and stored offset together below the date", { timeout: 60000 }, async t => {
+  const tools = browserTools();
+  if (!tools) return t.skip("Browser regression checks require Playwright/Chromium.");
+  const app = createServer({ dataDir: tmpDir("show-date-layout") });
+  await new Promise(resolve => app.server.listen(0, "127.0.0.1", resolve));
+  t.after(() => app.close());
+  const browser = await tools.chromium.launch({ executablePath: tools.executablePath, args: ["--no-sandbox"] });
+  t.after(() => browser.close());
+  const root = tmpDir("show-clock-files");
+  const fixtures = [
+    { name: "afternoon.jpg", hour: "16", fraction: "348", offset: "-04:00", period: "下午", english: "PM" },
+    { name: "morning.jpg", hour: "04", fraction: "123456", offset: "+08:00", period: "上午", english: "AM" },
+    { name: "unknown-zone.jpg", hour: "16", fraction: "348", offset: "", period: "下午", english: "PM" },
+  ];
+  for (const f of fixtures) {
+    f.path = makeJpeg(path.join(root, f.name));
+    await app.ctx.et.write(f.path, [["DateTimeOriginal", `2025:08:31 ${f.hour}:18:09`], ["SubSecTimeOriginal", f.fraction], ...(f.offset ? [["OffsetTimeOriginal", f.offset]] : [])]);
+    f.hash = crypto.createHash("sha256").update(fs.readFileSync(f.path)).digest("hex");
+    f.mtime = fs.statSync(f.path).mtimeMs;
+  }
+  const modes = [{ language: "zh-CN", timeFormat: "12" }, { language: "en", timeFormat: "12" }, { language: "en", timeFormat: "24" }];
+  for (const timezoneId of ["Asia/Shanghai", "America/New_York"]) {
+    app.ctx.settings.set(modes[0]);
+    const page = await browser.newPage({ viewport: { width: 1000, height: 660 }, timezoneId });
+    t.after(() => page.close());
+    await page.goto(`http://127.0.0.1:${app.server.address().port}`);
+    await page.locator(".header h1").filter({ hasText: /\S/ }).waitFor();
+    for (const f of fixtures) {
+      await page.evaluate(file => MF.go("exif-show", { paths: [file] }), f.path);
+      await page.locator(".stage .fname").filter({ hasText: f.name }).waitFor();
+      await page.locator(".big-date .clock-line").waitFor();
+      for (const mode of modes) {
+        // Refresh the existing date card in place, as Settings does, to catch
+        // stale period labels and loss of unzoned photo clock formatting.
+        await page.evaluate(async mode => { MF.settings = await MF.api.run("settings.set", mode); MF.applyPresentation(); }, mode);
+        const time = `04:18:09.${f.fraction}`;
+        const expected = (mode.timeFormat === "24" ? `${f.hour}:18:09.${f.fraction}` : mode.language === "zh-CN" ? `${f.period} ${time}` : `${time} ${f.english}`) + (f.offset ? ` UTC${f.offset}` : "");
+        assert.equal(await page.locator(".big-date .calendar-date").innerText(), "2025-08-31");
+        assert.equal(await page.locator(".big-date .clock-line").innerText(), expected);
+        for (const [width, height] of [[1000, 660], [1600, 1000]]) {
+          await page.setViewportSize({ width, height });
+          const layout = await page.locator(".big-date").evaluate(card => {
+            const date = card.querySelector(".calendar-date").getBoundingClientRect();
+            const line = card.querySelector(".clock-line"), time = line.getBoundingClientRect(), bounds = card.getBoundingClientRect();
+            const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), rects = [];
+            let node;
+            while ((node = walker.nextNode())) if (node.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(node); rects.push(...Array.from(range.getClientRects(), r => ({ top: r.top, bottom: r.bottom }))); }
+            return { dateBottom: date.bottom, timeTop: time.top, timeRight: time.right, cardRight: bounds.right, tops: rects.map(r => r.top), bottoms: rects.map(r => r.bottom) };
+          });
+          assert.ok(layout.dateBottom <= layout.timeTop, "the calendar date has its own line");
+          assert.ok(Math.max(...layout.tops) < Math.min(...layout.bottoms), "the period, clock and UTC offset share one visual line");
+          assert.ok(layout.timeRight <= layout.cardRight - 10, "the complete clock fits inside the date card");
+        }
+      }
+    }
+    await page.close();
+  }
+  for (const f of fixtures) {
+    assert.equal(crypto.createHash("sha256").update(fs.readFileSync(f.path)).digest("hex"), f.hash);
+    assert.equal(fs.statSync(f.path).mtimeMs, f.mtime);
+  }
+});

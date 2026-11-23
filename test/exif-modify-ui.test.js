@@ -528,6 +528,7 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     harness.ctx.et.readJson = function (files, ...args) { reads.push(...files); return original.call(this, files, ...args); };
     t.after(() => { harness.ctx.et.readJson = original; });
     await dropPaths(page, [loose]);
+    await page.locator(".stage-bar").filter({ hasText: "1 of 3" }).waitFor();
     await currentFile(page, "a.jpg");
     assert.match(await page.locator(".stage-bar").textContent(), /1 of 3/);
     assert.match(await page.locator(".bt-choice.on").textContent(), /Everything follows Modified/);
@@ -535,6 +536,7 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     reads.length = 0;
     await manageInputs(page);
     await page.locator(".drop .item").filter({ hasText: "z-loose.jpg" }).getByTitle("Remove", { exact: true }).click();
+    await page.locator(".stage-bar").filter({ hasText: "1 of 2" }).waitFor();
     await currentFile(page, "a.jpg");
     assert.match(await page.locator(".stage-bar").textContent(), /1 of 2/);
     assert.match(await page.locator(".bt-choice.on").textContent(), /Everything follows Modified/);

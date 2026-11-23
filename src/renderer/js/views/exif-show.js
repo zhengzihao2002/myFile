@@ -182,6 +182,7 @@
       function dateCard(r) {
         const t = r.taken;
         const w = t ? parseWall(t.text) : null;
+        const [displayDate, ...displayTime] = t ? fmt.exif(t.displayText).split(" ") : [];
         const fileRow = (label, key) => {
           const f = r.dateDisplay.fields[key];
           return h("div.kvr", h("div.k", label), h("div.v.selectable", timestamp(f.text)));
@@ -197,7 +198,9 @@
                 h("div.cal", h("div.mo", MONTHS[w.mo - 1]), h("div.dy", String(w.d))),
                 h(
                   "div",
-                  h("div.when", { title: `${t.source} · ${t.zoneOrigin}` }, timestamp(fmt.exif(t.displayText))),
+                  h("div.when", { title: `${t.source} · ${t.zoneOrigin}` },
+                    h("span.calendar-date", displayDate),
+                    h("span.clock-line", { attrs: { "data-time-of-day": "" } }, timestamp(displayTime.join(" ")))),
                   !t.utc && !t.offset ? h("div.tz", "Time zone not stored") : null,
                 ),
               )
