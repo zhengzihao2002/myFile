@@ -944,6 +944,11 @@ body:has(.exif-modify.self-mode) .toasts { bottom: 110px; max-height: calc(100vh
 .self-mode > .modify-body, .self-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .self-editor { height: 100%; gap: 10px; }
 .self-editor > .drop { flex: none; }
+.view:has(> .self-mode .self-editor > .bt-embed.hidden) { overflow: auto; }
+.self-mode:has(.self-editor > .bt-embed.hidden) > .modify-modes,
+.self-mode:has(.self-editor > .bt-embed.hidden) > .modify-body { width: min(100%, 600px); align-self: center; }
+.self-mode:has(.self-editor > .bt-embed.hidden) > .modify-modes { margin-top: auto; }
+.self-mode:has(.self-editor > .bt-embed.hidden) > .modify-body { flex: none; margin-bottom: auto; }
 .bt-embed { flex: 1; min-height: 0; display: flex; container-type: inline-size; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
 .bt-loading { flex: 1; align-self: center; }
 .bt-loading .busy-card { max-width: calc(100% - 32px); margin: 16px auto; }
