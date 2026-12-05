@@ -1,7 +1,7 @@
 {
   "name": "myfile",
   "productName": "myFile",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "EXIF, folder and sync tools for macOS, with everything kept in one folder.",
   "private": true,
   "main": "src/main/main.js",
