@@ -20,7 +20,7 @@ function downloadOptions(signal, ms) {
 }
 
 async function github(resource, signal) {
-  const response = await fetch(`${api}/${resource}`, { ...downloadOptions(signal, 15000), headers: { Accept: "application/vnd.github+json" } });
+  const response = await fetch(`${api}/${resource}`, { ...downloadOptions(signal, 15000), cache: "no-store", headers: { Accept: "application/vnd.github+json" } });
   if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
   return response.json();
 }
@@ -61,9 +61,9 @@ async function check(ctx, task) {
   try {
     const source = await latest(task.signal);
     const current = build?.archiveRevision;
-    const matches = current === source.revision || Boolean(
-      !current && build?.sourceFingerprint && build.sourceFingerprint === await treeFingerprint(source.tree, task.signal),
-    );
+    const matches = build?.sourceFingerprint
+      ? build.sourceFingerprint === await treeFingerprint(source.tree, task.signal)
+      : current === source.revision;
     return {
       current: current ? current.slice(0, 7) : ctx.appVersion,
       behind: matches ? 0 : 1,

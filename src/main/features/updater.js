@@ -90,6 +90,12 @@ async function check(ctx, _payload, task = {}) {
     runGit(["status", "--porcelain", "--untracked-files=no"]),
     runGit(["rev-list", "--count", `origin/${BRANCH}..HEAD`]),
   ]);
+  // A rollback replaces the app bundle while leaving the source checkout
+  // intact. The checkout can be current even when the running app is older.
+  if (!Number(behind) && ctx.updater?.build?.sourceFingerprint) {
+    const installed = await archive.check(ctx, task);
+    if (installed.behind) return installed;
+  }
   return {
     current,
     branch,
@@ -152,6 +158,9 @@ async function versions(ctx, _payload, task = {}) {
 async function apply(ctx, { archiveRevision, previousRevision }, task) {
   if (!ctx.updater) throw new UserError("Updating only works in the installed myFile app.");
   const root = projectRoot(ctx);
+  if (previousRevision && !(await versions(ctx, {}, task)).some(version => version.revision === previousRevision)) {
+    throw new UserError("This version is no longer available in Previous versions. Reload the list and try again.");
+  }
   if (archiveRevision || previousRevision) {
     const revision = previousRevision || archiveRevision;
     const { stage, source } = await archive.prepare(root, revision, task, { previous: Boolean(previousRevision) });

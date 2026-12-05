@@ -159,7 +159,7 @@ test("archive checks recognize the installed source in ZIP builds and checkouts 
   ctx.updater.build = { archiveRevision: sha };
   urls.length = 0;
   assert.equal((await updater.check(ctx, {}, task)).behind, 0);
-  assert.equal(urls.length, 1, "an already updated app only checks main's revision");
+  assert.equal(urls.length, 1, "a build with only a revision checks main's revision");
 });
 
 test("archive updates replace the built app and preserve the source and app data", async t => {
@@ -221,4 +221,20 @@ test("previous versions include older revisions from every GitHub page", async t
   assert.equal(versions.length, 101);
   assert.equal(versions[0].title, "101");
   assert.equal(versions.at(-1).title, "1");
+});
+
+test("a current checkout cannot hide an older installed app", async t => {
+  const { repo, install, sha, ctx, task } = archiveFixture(t);
+  run(install, "init", "-b", "main");
+  run(install, "remote", "add", "origin", repo);
+  run(install, "fetch", "origin", "main");
+  run(install, "reset", "--mixed", "origin/main");
+  ctx.updater.build = { sourceFingerprint: "older-build" };
+  const update = await updater.check(ctx, {}, task);
+  assert.equal(update.behind, 1);
+  assert.equal(update.archiveRevision, sha);
+
+  // Even an incorrect revision label must not mask different bundled source.
+  ctx.updater.build.archiveRevision = sha;
+  assert.equal((await updater.check(ctx, {}, task)).behind, 1);
 });
