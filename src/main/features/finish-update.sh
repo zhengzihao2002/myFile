@@ -16,7 +16,13 @@ while kill -0 "$PID" 2>/dev/null; do sleep 0.5; done
 
 swap_app() {
   # Build alongside the old app on the same volume. Rename only after signing.
-  MYFILE_INSTALL_ROOT="$ROOT" MYFILE_ARCHIVE_REVISION="$REVISION" /bin/bash "$SOURCE/install.sh" --no-open || return 1
+  if grep -q 'MYFILE_INSTALL_ROOT' "$SOURCE/scripts/env.sh"; then
+    MYFILE_INSTALL_ROOT="$ROOT" MYFILE_ARCHIVE_REVISION="$REVISION" /bin/bash "$SOURCE/install.sh" --no-open || return 1
+  else
+    # Older installers keep their toolchain inside the extracted source.
+    # The built app still finds the existing data after moving beside .myfile-root.
+    MYFILE_ARCHIVE_REVISION="$REVISION" /bin/bash "$SOURCE/install.sh" --no-open || return 1
+  fi
   [ -x "$SOURCE/myFile.app/Contents/MacOS/myFile" ] || return 1
   mv "$APP" "$BACKUP" || return 1
   mv "$SOURCE/myFile.app" "$APP" || return 1

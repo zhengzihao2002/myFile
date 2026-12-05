@@ -103,7 +103,7 @@ printf '%s\\n' "$MYFILE_ARCHIVE_REVISION" > myFile.app/Contents/MacOS/myFile
 chmod +x myFile.app/Contents/MacOS/myFile`;
   for (const [name, contents] of Object.entries({
     "src/main.js": "new source", "assets/icon.png": "icon", "scripts/build-app.mjs": "build",
-    "scripts/env.sh": "env", "install.sh": script, "package.json": "{}", "package-lock.json": "{}",
+    "scripts/env.sh": "# MYFILE_INSTALL_ROOT", "install.sh": script, "package.json": "{}", "package-lock.json": "{}",
   })) {
     const file = path.join(repo, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -122,7 +122,7 @@ chmod +x myFile.app/Contents/MacOS/myFile`;
   const urls = [];
   t.mock.method(globalThis, "fetch", async url => {
     urls.push(url);
-    if (url.endsWith("/commits?sha=main&per_page=30")) return Response.json([
+    if (url.endsWith("/commits?sha=main&per_page=100&page=1")) return Response.json([
       { sha, commit: { tree: { sha: tree }, message: "Test release", committer: { date: "2026-12-01T10:00:00Z" } } },
       { sha: "1".repeat(40), commit: { tree: { sha: tree }, message: "Latest release", committer: { date: "2026-12-02T10:00:00Z" } } },
     ]);
@@ -204,4 +204,21 @@ test("previous versions are dated, newest first, and install the chosen archive"
   const staged = await archive.prepare(install, sha, task, { previous: true });
   assert.ok(fs.existsSync(path.join(staged.source, "install.sh")));
   await assert.rejects(archive.prepare(install, "0".repeat(40), task, { previous: true }), /changed on GitHub/);
+});
+
+test("previous versions include older revisions from every GitHub page", async t => {
+  const entry = number => ({
+    sha: number.toString(16).padStart(40, "0"),
+    commit: { tree: { sha: "a".repeat(40) }, message: String(number), committer: { date: new Date(number * 1000).toISOString() } },
+  });
+  t.mock.method(globalThis, "fetch", async url => {
+    const page = new URL(url).searchParams.get("page");
+    if (page === "1") return Response.json(Array.from({ length: 100 }, (_, i) => entry(i + 2)));
+    assert.equal(page, "2");
+    return Response.json([entry(1)]);
+  });
+  const versions = await archive.versions();
+  assert.equal(versions.length, 101);
+  assert.equal(versions[0].title, "101");
+  assert.equal(versions.at(-1).title, "1");
 });

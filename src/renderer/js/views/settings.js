@@ -72,7 +72,7 @@
           dates.format(new Date(version.date)) + " · " + version.revision.slice(0, 7))))));
       const confirmed = await MF.confirm({
         title: "Previous versions",
-        message: h("div", h("div", "Choose a version to install. myFile will rebuild and restart using your existing settings and history."), list),
+        message: h("div", h("div", "Choose a version to install. myFile will rebuild and restart using your existing settings and history. Older versions may have different update options."), list),
         confirm: "Install and restart",
         iconName: "undo",
       });

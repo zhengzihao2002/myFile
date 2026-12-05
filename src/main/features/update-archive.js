@@ -31,14 +31,15 @@ async function latest(signal) {
   return { revision: sha, tree: commit.tree.sha, title: commit.message.split("\n")[0] };
 }
 
-// Earlier revisions cannot stage a build against the existing install root.
-const firstCompatibleRevision = "871d66e1170a0f08dcfb291b617c15549b5f2c65";
-
 async function versions(signal) {
-  const entries = await github("commits?sha=main&per_page=30", signal);
-  if (!Array.isArray(entries)) throw new Error("GitHub did not return a version list");
-  const boundary = entries.findIndex(entry => entry.sha === firstCompatibleRevision);
-  return entries.slice(0, boundary < 0 ? 30 : boundary + 1).filter(entry =>
+  const entries = [];
+  for (let page = 1; ; page++) {
+    const batch = await github(`commits?sha=main&per_page=100&page=${page}`, signal);
+    if (!Array.isArray(batch)) throw new Error("GitHub did not return a version list");
+    entries.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return entries.filter(entry =>
     isCommit(entry.sha) && isCommit(entry.commit?.tree?.sha) &&
     typeof entry.commit.message === "string" && Number.isFinite(Date.parse(entry.commit.committer?.date)),
   ).map(({ sha, commit }) => ({
