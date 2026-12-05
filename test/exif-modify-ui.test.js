@@ -28,7 +28,7 @@ function browserTools() {
 async function dropPaths(page, paths) {
   // Electron supplies native paths for dropped File objects. In a browser the
   // component's text/plain fallback accepts the same native paths.
-  await page.locator(".view .drop").first().evaluate((el, paths) => {
+  await page.locator(".view .drop:visible").first().evaluate((el, paths) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.setData("text/plain", paths.join("\n"));
     el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
@@ -76,7 +76,7 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     await page.locator(".header h1").filter({ hasText: /\S/ }).waitFor();
     assert.equal(await page.locator(".nav-item").filter({ hasText: "Batch Modify" }).count(), 0);
     await page.evaluate(() => MF.go("exif-modify", { mode: "self" }));
-    await page.locator(".view .drop").first().waitFor();
+    await page.locator(".view .drop:visible").first().waitFor();
     return page;
   }
 
@@ -89,6 +89,20 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     setMtime(file, Date.parse(modified));
     return file;
   }
+
+  await t.test("the empty date editor matches the copy cards and keeps the tabs in place", async (t) => {
+    const page = await pageFor(t);
+    const tabs = page.locator(".modify-modes");
+    for (const width of [1714, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.getByRole("radio", { name: "Copy from a reference", exact: true }).click();
+      const copyTabs = await tabs.boundingBox();
+      const copyCards = await page.locator(".modify-copy").boundingBox();
+      await page.getByRole("radio", { name: "Use each file's own date", exact: true }).click();
+      assert.deepEqual(await tabs.boundingBox(), copyTabs);
+      assert.deepEqual(await page.locator(".self-editor > .drop").boundingBox(), copyCards);
+    }
+  });
 
   await t.test("one loose file keeps its detailed editor", async (t) => {
     const root = tmpDir("modify-ui-single");
@@ -585,7 +599,7 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     const workspaceHeight = (await page.locator(".bt-embed").boundingBox()).height;
     await manageInputs(page);
     assert.ok(Math.abs((await page.locator(".bt-embed").boundingBox()).height - workspaceHeight) < 1, "managing inputs does not resize the editor");
-    assert.ok(await page.locator(".drop .items").evaluate(el => el.scrollHeight > el.clientHeight));
+    assert.ok(await page.locator(".self-editor .drop .items").evaluate(el => el.scrollHeight > el.clientHeight));
     await page.locator(".drop .item").filter({ hasText: "a-24.jpg" }).getByTitle("Remove", { exact: true }).click();
     await page.locator(".stage-bar").filter({ hasText: "1 of 24" }).waitFor();
     await page.getByRole("button", { name: "Hide inputs", exact: true }).press("Escape");
@@ -608,12 +622,10 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     const root = tmpDir("ui-drop-sizes"), file = await photo(root, "photo.jpg");
     const page = await pageFor(t);
     await page.setViewportSize({ width: 1000, height: 660 });
-    const initialDrop = await page.locator(".self-editor .drop-area").boundingBox();
-    assert.ok(initialDrop.height >= 199.5 && initialDrop.height <= 220);
-    assert.ok((await page.locator(".self-editor .drop").boundingBox()).width <= 600.5);
     for (const view of ["exif-show", "exif-modify", "folder-compare", "folder-modify", "folder-html", "filesync"]) {
       await page.evaluate(view => MF.go(view, view === "exif-modify" ? { mode: "copy" } : {}), view);
       const areas = page.locator(".view .drop-area:visible");
+      await areas.first().waitFor();
       assert.ok(await areas.count());
       for (const area of await areas.all()) {
         const bounds = await area.boundingBox();
@@ -624,12 +636,12 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
       await page.locator(".view .drop.compact").first().waitFor();
       assert.ok((await page.locator(".view .drop.compact").first().boundingBox()).height >= 119.5, `${view} keeps loaded selections easy to drop onto`);
       if (view === "exif-modify" || view === "filesync") {
-        await page.locator(".view .drop").nth(1).evaluate((el, path) => {
+        await page.locator(".view .drop:visible").nth(1).evaluate((el, path) => {
           const dataTransfer = new DataTransfer(); dataTransfer.setData("text/plain", path);
           el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
         }, view === "exif-modify" ? file : root);
-        await page.locator(".view .drop").nth(1).locator(".item").waitFor();
-        assert.ok((await page.locator(".view .drop").nth(1).locator(".drop-area").boundingBox()).height >= 87.5, "loaded multi-selection drop strips remain large");
+        await page.locator(".view .drop:visible").nth(1).locator(".item").waitFor();
+        assert.ok((await page.locator(".view .drop:visible").nth(1).locator(".drop-area").boundingBox()).height >= 87.5, "loaded multi-selection drop strips remain large");
       }
     }
   });
@@ -648,22 +660,22 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
         el.dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer }));
       }, { file, event });
     }
-    await drag(".drop", files[0], "dragenter");
+    await drag(".self-editor .drop", files[0], "dragenter");
     assert.equal(await page.locator(".drop.over").isVisible(), true);
-    await drag(".drop", files[0], "dragleave");
+    await drag(".self-editor .drop", files[0], "dragleave");
     assert.equal(await page.locator(".drop.over").count(), 0);
-    await drag(".drop", files[0], "drop");
+    await drag(".self-editor .drop", files[0], "drop");
     await currentFile(page, "a-0.jpg");
-    const loadedDrop = await page.locator(".drop").boundingBox();
+    const loadedDrop = await page.locator(".self-editor .drop").boundingBox();
     assert.ok(loadedDrop.width <= 600.5 && loadedDrop.height >= 87.5 && loadedDrop.height <= 100, "loaded review inputs remain a taller, bounded drop box");
     await page.getByRole("button", { name: /Everything follows Modified/ }).click();
     for (const selector of [".stage-view", ".bt-side", ".self-editor"]) await drag(selector, files[1], "drop");
     await page.waitForTimeout(200);
     assert.equal(scans.length, 1, "the preview and date cards are not drop targets");
     for (const i of [1, 2, 3]) {
-      await drag(".drop", files[i], "dragenter");
+      await drag(".self-editor .drop", files[i], "dragenter");
       assert.equal(await page.locator(".drop.over").isVisible(), true);
-      await drag(".drop", files[i], "drop");
+      await drag(".self-editor .drop", files[i], "drop");
       await page.locator(".stage-bar").filter({ hasText: `1 of ${i + 1}` }).waitFor();
       assert.equal(await page.locator(".drop.over").count(), 0);
       assert.match(await page.locator(".bt-choice.on").textContent(), /Everything follows Modified/);

@@ -62,7 +62,7 @@
 
       const copyPane = buildCopy();
       const selfPane = buildSelf();
-      const body = h("div.modify-body");
+      const body = h("div.modify-body", selfPane.el, h("div.modify-copy", copyPane.el));
       const el = h("div.stack.exif-modify", h("div.modify-modes", modeSeg.el), body);
 
       function setMode(v) {
@@ -70,7 +70,8 @@
         mode = v;
         el.classList.toggle("self-mode", v === "self");
         modeSeg.set(v);
-        replace(body, v === "copy" ? copyPane.el : selfPane.el);
+        copyPane.el.inert = v === "self";
+        selfPane.el.inert = v !== "self";
       }
       setMode(mode);
 
