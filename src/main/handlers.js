@@ -190,6 +190,7 @@ function createHandlers(ctx) {
       return [];
     },
 
+    "update.versions": wrap(updater.versions),
     "update.check": wrap(updater.check),
     "update.apply": wrap(updater.apply),
 

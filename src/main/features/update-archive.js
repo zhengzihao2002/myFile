@@ -31,6 +31,24 @@ async function latest(signal) {
   return { revision: sha, tree: commit.tree.sha, title: commit.message.split("\n")[0] };
 }
 
+// Earlier revisions cannot stage a build against the existing install root.
+const firstCompatibleRevision = "871d66e1170a0f08dcfb291b617c15549b5f2c65";
+
+async function versions(signal) {
+  const entries = await github("commits?sha=main&per_page=30", signal);
+  if (!Array.isArray(entries)) throw new Error("GitHub did not return a version list");
+  const boundary = entries.findIndex(entry => entry.sha === firstCompatibleRevision);
+  return entries.slice(0, boundary < 0 ? 30 : boundary + 1).filter(entry =>
+    isCommit(entry.sha) && isCommit(entry.commit?.tree?.sha) &&
+    typeof entry.commit.message === "string" && Number.isFinite(Date.parse(entry.commit.committer?.date)),
+  ).map(({ sha, commit }) => ({
+    revision: sha,
+    tree: commit.tree.sha,
+    title: commit.message.split("\n")[0],
+    date: commit.committer.date,
+  })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+
 async function treeFingerprint(tree, signal) {
   const data = await github(`git/trees/${tree}?recursive=1`, signal);
   if (data.truncated || !Array.isArray(data.tree)) throw new Error("GitHub did not return a complete source tree");
@@ -60,12 +78,12 @@ async function check(ctx, task) {
   }
 }
 
-async function prepare(root, revision, task) {
+async function prepare(root, revision, task, { previous = false } = {}) {
   if (!isCommit(revision)) throw new UserError("Check for updates again before installing.");
   let stage;
   try {
-    const source = await latest(task.signal);
-    if (source.revision !== revision) throw new UserError("The update changed on GitHub. Check for updates again.");
+    const source = previous ? (await versions(task.signal)).find(entry => entry.revision === revision) : await latest(task.signal);
+    if (!source || source.revision !== revision) throw new UserError("The update changed on GitHub. Check for updates again.");
     const expected = await treeFingerprint(source.tree, task.signal);
     const runtime = path.join(root, ".runtime");
     await fs.mkdir(runtime, { recursive: true });
@@ -97,4 +115,4 @@ async function prepare(root, revision, task) {
   }
 }
 
-module.exports = { check, prepare };
+module.exports = { check, prepare, versions };
