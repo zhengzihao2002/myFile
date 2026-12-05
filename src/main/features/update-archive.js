@@ -31,25 +31,6 @@ async function latest(signal) {
   return { revision: sha, tree: commit.tree.sha, title: commit.message.split("\n")[0] };
 }
 
-async function versions(signal) {
-  const entries = [];
-  for (let page = 1; ; page++) {
-    const batch = await github(`commits?sha=main&per_page=100&page=${page}`, signal);
-    if (!Array.isArray(batch)) throw new Error("GitHub did not return a version list");
-    entries.push(...batch);
-    if (batch.length < 100) break;
-  }
-  return entries.filter(entry =>
-    isCommit(entry.sha) && isCommit(entry.commit?.tree?.sha) &&
-    typeof entry.commit.message === "string" && Number.isFinite(Date.parse(entry.commit.committer?.date)),
-  ).map(({ sha, commit }) => ({
-    revision: sha,
-    tree: commit.tree.sha,
-    title: commit.message.split("\n")[0],
-    date: commit.committer.date,
-  })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-}
-
 async function treeFingerprint(tree, signal) {
   const data = await github(`git/trees/${tree}?recursive=1`, signal);
   if (data.truncated || !Array.isArray(data.tree)) throw new Error("GitHub did not return a complete source tree");
@@ -79,12 +60,12 @@ async function check(ctx, task) {
   }
 }
 
-async function prepare(root, revision, task, { previous = false } = {}) {
+async function prepare(root, revision, task) {
   if (!isCommit(revision)) throw new UserError("Check for updates again before installing.");
   let stage;
   try {
-    const source = previous ? (await versions(task.signal)).find(entry => entry.revision === revision) : await latest(task.signal);
-    if (!source || source.revision !== revision) throw new UserError("The update changed on GitHub. Check for updates again.");
+    const source = await latest(task.signal);
+    if (source.revision !== revision) throw new UserError("The update changed on GitHub. Check for updates again.");
     const expected = await treeFingerprint(source.tree, task.signal);
     const runtime = path.join(root, ".runtime");
     await fs.mkdir(runtime, { recursive: true });
@@ -116,4 +97,4 @@ async function prepare(root, revision, task, { previous = false } = {}) {
   }
 }
 
-module.exports = { check, prepare, versions };
+module.exports = { check, prepare };

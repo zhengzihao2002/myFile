@@ -122,10 +122,6 @@ chmod +x myFile.app/Contents/MacOS/myFile`;
   const urls = [];
   t.mock.method(globalThis, "fetch", async url => {
     urls.push(url);
-    if (url.endsWith("/commits?sha=main&per_page=100&page=1")) return Response.json([
-      { sha, commit: { tree: { sha: tree }, message: "Test release", committer: { date: "2026-12-01T10:00:00Z" } } },
-      { sha: "1".repeat(40), commit: { tree: { sha: tree }, message: "Latest release", committer: { date: "2026-12-02T10:00:00Z" } } },
-    ]);
     if (url === "https://api.github.com/repos/zhengzihao2002/myFile/commits/main") return Response.json({ sha, commit: { tree: { sha: tree }, message: "Test release\n\nNotes" } });
     if (url === `https://api.github.com/repos/zhengzihao2002/myFile/git/trees/${tree}?recursive=1`) return Response.json({ tree: entries, truncated: false });
     if (url === `https://codeload.github.com/zhengzihao2002/myFile/tar.gz/${sha}`) return new Response(corrupt ? "unusable archive" : tarball);
@@ -192,35 +188,6 @@ test("archive updater rejects changed revisions and invalid downloads before qui
   await assert.rejects(updater.apply(ctx, { archiveRevision: sha }, task), /couldn't be downloaded/);
   assert.equal(fs.readFileSync(path.join(install, "myFile.app", "old-build"), "utf8"), "old app");
   assert.deepEqual(fs.readdirSync(path.join(install, ".runtime")), ["appdata"]);
-});
-
-test("previous versions are dated, newest first, and install the chosen archive", async t => {
-  const { install, sha, ctx, task } = archiveFixture(t);
-  const listed = await updater.versions(ctx, {}, task);
-  assert.deepEqual(listed.map(row => row.title), ["Latest release", "Test release"]);
-  assert.equal(listed[1].date, "2026-12-01T10:00:00Z");
-  ctx.updater.build.archiveRevision = listed[0].revision;
-  assert.deepEqual((await updater.versions(ctx, {}, task)).map(row => row.revision), [sha]);
-  const staged = await archive.prepare(install, sha, task, { previous: true });
-  assert.ok(fs.existsSync(path.join(staged.source, "install.sh")));
-  await assert.rejects(archive.prepare(install, "0".repeat(40), task, { previous: true }), /changed on GitHub/);
-});
-
-test("previous versions include older revisions from every GitHub page", async t => {
-  const entry = number => ({
-    sha: number.toString(16).padStart(40, "0"),
-    commit: { tree: { sha: "a".repeat(40) }, message: String(number), committer: { date: new Date(number * 1000).toISOString() } },
-  });
-  t.mock.method(globalThis, "fetch", async url => {
-    const page = new URL(url).searchParams.get("page");
-    if (page === "1") return Response.json(Array.from({ length: 100 }, (_, i) => entry(i + 2)));
-    assert.equal(page, "2");
-    return Response.json([entry(1)]);
-  });
-  const versions = await archive.versions();
-  assert.equal(versions.length, 101);
-  assert.equal(versions[0].title, "101");
-  assert.equal(versions.at(-1).title, "1");
 });
 
 test("a current checkout cannot hide an older installed app", async t => {

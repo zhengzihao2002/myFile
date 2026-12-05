@@ -51,39 +51,6 @@
 
   const { h, fmt, api, replace } = MF;
 
-  async function choosePreviousVersion() {
-    try {
-      const versions = await MF.busy("Loading previous versions…", "update.versions", {});
-      if (!versions.length) {
-        MF.toast("No previous versions available", { kind: "info" });
-        return;
-      }
-      let selected = versions[0];
-      const dates = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
-        dateStyle: "medium", timeStyle: "short",
-      });
-      const list = h("div", { style: { maxHeight: "300px", overflowY: "auto", marginTop: "10px" } },
-        ...versions.map((version, index) => h("label", {
-          style: { display: "flex", alignItems: "baseline", gap: "8px", padding: "8px 0", cursor: "pointer" },
-        }, h("input", {
-          type: "radio", name: "previous-myfile-version", checked: index === 0,
-          on: { change: () => { selected = version; } },
-        }), h("span", h("strong", version.title), h("div.muted.small",
-          dates.format(new Date(version.date)) + " · " + version.revision.slice(0, 7))))));
-      const confirmed = await MF.confirm({
-        title: "Previous versions",
-        message: h("div", h("div", "Choose a version to install. myFile will rebuild and restart using your existing settings and history. Older versions may have different update options."), list),
-        confirm: "Install and restart",
-        iconName: "undo",
-      });
-      if (!confirmed) return;
-      await MF.busy("Preparing selected version…", "update.apply", { previousRevision: selected.revision }, (p) => ({ label: p.label }));
-      MF.toast("Rebuilding myFile…", { kind: "info", detail: "The app closes now and opens again when it is ready.", timeout: 20000 });
-    } catch (err) {
-      if (!err.cancelled) MF.fail(err);
-    }
-  }
-
   MF.views.settings = {
     title: "Settings",
     subtitle: "Preferences are saved inside the myFile folder.",
@@ -243,7 +210,6 @@
               "div.row",
               { style: { marginTop: "10px", flexWrap: "wrap" } },
               MF.Button("Check for updates", { size: "sm", kind: "primary", iconName: "refresh", onClick: () => MF.checkForUpdates() }),
-              MF.Button("Previous versions", { size: "sm", iconName: "undo", onClick: choosePreviousVersion }),
               MF.Button("myFile on GitHub", { size: "sm", iconName: "external", onClick: () => api.openExternal("https://github.com/zhengzihao2002/myFile") }),
             ),
           ),

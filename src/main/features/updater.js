@@ -8,7 +8,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile, execFileSync, spawn } = require("node:child_process");
-const { UserError, checkCancel } = require("../lib/util");
+const { UserError } = require("../lib/util");
 const archive = require("./update-archive");
 
 const BRANCH = "main";
@@ -139,35 +139,15 @@ async function updateSource(ctx, task, executable = checkoutGit(ctx, projectRoot
   }
 }
 
-async function versions(ctx, _payload, task = {}) {
-  const root = projectRoot(ctx);
-  if (!ctx.updater) throw new UserError("Changing versions only works in the installed myFile app.");
-  try {
-    const executable = checkoutGit(ctx, root);
-    const current = ctx.updater.build?.archiveRevision ||
-      (executable ? await git(root, ["rev-parse", "HEAD"], 60000, executable) : null);
-    const choices = await archive.versions(task.signal);
-    const index = choices.findIndex(entry => entry.revision === current);
-    return index < 0 ? choices : choices.slice(index + 1);
-  } catch (err) {
-    checkCancel(task.signal);
-    throw new UserError("Couldn't load previous versions: " + err.message);
-  }
-}
-
-async function apply(ctx, { archiveRevision, previousRevision }, task) {
+async function apply(ctx, { archiveRevision }, task) {
   if (!ctx.updater) throw new UserError("Updating only works in the installed myFile app.");
   const root = projectRoot(ctx);
-  if (previousRevision && !(await versions(ctx, {}, task)).some(version => version.revision === previousRevision)) {
-    throw new UserError("This version is no longer available in Previous versions. Reload the list and try again.");
-  }
-  if (archiveRevision || previousRevision) {
-    const revision = previousRevision || archiveRevision;
-    const { stage, source } = await archive.prepare(root, revision, task, { previous: Boolean(previousRevision) });
+  if (archiveRevision) {
+    const { stage, source } = await archive.prepare(root, archiveRevision, task);
     try {
       const script = path.join(stage, "finish-update.sh");
       fs.copyFileSync(path.join(__dirname, "finish-update.sh"), script);
-      await restartWith(script, [root, String(process.pid), source, revision], root);
+      await restartWith(script, [root, String(process.pid), source, archiveRevision], root);
     } catch (err) {
       fs.rmSync(stage, { recursive: true, force: true });
       throw err;
@@ -205,4 +185,4 @@ function restartWith(script, args, cwd) {
   });
 }
 
-module.exports = { check, apply, updateSource, versions };
+module.exports = { check, apply, updateSource };

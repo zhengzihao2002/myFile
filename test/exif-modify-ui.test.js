@@ -90,17 +90,24 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     return file;
   }
 
-  await t.test("the empty date editor matches the copy cards and keeps the tabs in place", async (t) => {
+  await t.test("the empty date editor resizes and leaves the copy pane unmounted", async (t) => {
     const page = await pageFor(t);
     const tabs = page.locator(".modify-modes");
-    for (const width of [1714, 1024]) {
-      await page.setViewportSize({ width, height: 900 });
+    const dropArea = page.locator(".self-editor .drop-area");
+    let large;
+    for (const [width, height] of [[1714, 1000], [1024, 660]]) {
+      await page.setViewportSize({ width, height });
       await page.getByRole("radio", { name: "Copy from a reference", exact: true }).click();
       const copyTabs = await tabs.boundingBox();
-      const copyCards = await page.locator(".modify-copy").boundingBox();
       await page.getByRole("radio", { name: "Use each file's own date", exact: true }).click();
       assert.deepEqual(await tabs.boundingBox(), copyTabs);
-      assert.deepEqual(await page.locator(".self-editor > .drop").boundingBox(), copyCards);
+      assert.equal(await page.locator(".copy-options").count(), 0);
+      const resized = await dropArea.boundingBox();
+      if (large) {
+        assert.ok(resized.height < large.height);
+        assert.ok(resized.width < large.width);
+      }
+      large = resized;
     }
   });
 
@@ -592,6 +599,10 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     for (const [width, height] of [[1000, 660], [1280, 800], [1600, 900]]) {
       await page.setViewportSize({ width, height });
       await pinnedSave("Save & next");
+      const inputs = await page.locator(".self-editor > .drop").boundingBox();
+      const editor = await page.locator(".bt-embed").boundingBox();
+      assert.equal(inputs.x, editor.x);
+      assert.equal(inputs.width, editor.width);
       await page.locator(".bt-side .scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
       await pinnedSave("Save & next");
     }
@@ -667,7 +678,7 @@ test("Modify reviews loose files and folders with the detailed per-file editor",
     await drag(".self-editor .drop", files[0], "drop");
     await currentFile(page, "a-0.jpg");
     const loadedDrop = await page.locator(".self-editor .drop").boundingBox();
-    assert.ok(loadedDrop.width <= 600.5 && loadedDrop.height >= 87.5 && loadedDrop.height <= 100, "loaded review inputs remain a taller, bounded drop box");
+    assert.ok(loadedDrop.width === (await page.locator(".bt-embed").boundingBox()).width && loadedDrop.height >= 87.5 && loadedDrop.height <= 100, "loaded review inputs remain a taller drop box aligned with the editor");
     await page.getByRole("button", { name: /Everything follows Modified/ }).click();
     for (const selector of [".stage-view", ".bt-side", ".self-editor"]) await drag(selector, files[1], "drop");
     await page.waitForTimeout(200);
